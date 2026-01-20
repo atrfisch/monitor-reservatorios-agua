@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Monitor de Águas Brasil</title>
+    <style>
+        :root { --primary: #007bff; --bg: #f8f9fa; --card-bg: #ffffff; --text: #333; }
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px 15px; line-height: 1.6; background-color: var(--bg); color: var(--text); }
+        
+        /* Cabeçalho */
+        header { text-align: center; margin-bottom: 2rem; }
+        h1 { color: #2c3e50; margin-bottom: 0.5rem; }
+        .subtitle { color: #666; font-size: 0.95rem; max-width: 600px; margin: 0 auto; }
+
+        /* Busca */
+        .search-box { display: flex; gap: 10px; margin-bottom: 2rem; background: var(--card-bg); padding: 15px; border-radius: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
+        input { flex: 1; padding: 12px 15px; font-size: 16px; border: 1px solid #ddd; border-radius: 6px; outline: none; transition: border 0.2s; }
+        input:focus { border-color: var(--primary); }
+        button { padding: 12px 25px; background-color: var(--primary); color: white; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: 600; transition: background 0.2s; }
+        button:hover { background-color: #0056b3; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        /* Cards de Resultado */
+        .card { background: var(--card-bg); border: 1px solid #eee; padding: 20px; margin-bottom: 15px; border-radius: 12px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); position: relative; transition: transform 0.2s; }
+        .card:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+        
+        .card-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
+        .card h3 { margin: 0; color: #2c3e50; font-size: 1.25rem; }
+        .system-badge { font-size: 0.7rem; padding: 4px 10px; border-radius: 20px; font-weight: bold; text-transform: uppercase; letter-spacing: 0.5px; }
+        .badge-sin { background-color: #e3f2fd; color: #0d47a1; }
+        .badge-nordeste { background-color: #fff3e0; color: #e65100; }
+
+        .stat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 15px; }
+        .stat-item small { display: block; font-size: 0.8rem; color: #666; margin-bottom: 2px; }
+        .stat-item strong { font-size: 1.1rem; color: #333; }
+
+        .progress-wrapper { margin: 15px 0; }
+        .progress-bar { background-color: #e9ecef; border-radius: 8px; height: 24px; width: 100%; overflow: hidden; position: relative; }
+        .progress-fill { height: 100%; text-align: center; color: white; font-size: 13px; line-height: 24px; font-weight: bold; text-shadow: 0 1px 2px rgba(0,0,0,0.2); transition: width 0.8s ease-in-out; }
+        
+        /* Cores de status */
+        .status-critical { background-color: #dc3545; } /* < 20% */
+        .status-alert { background-color: #fd7e14; }    /* 20-40% */
+        .status-warning { background-color: #ffc107; color: #333; text-shadow: none; } /* 40-70% */
+        .status-good { background-color: #28a745; }     /* > 70% */
+
+        .card-footer { border-top: 1px solid #f0f0f0; padding-top: 10px; font-size: 0.85rem; color: #888; display: flex; justify-content: space-between; }
+
+        /* Rodapé de Links Úteis */
+        .useful-links { margin-top: 3rem; padding-top: 2rem; border-top: 2px solid #e9ecef; }
+        .useful-links h3 { color: #444; font-size: 1.1rem; margin-bottom: 1rem; }
+        .links-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; }
+        .link-btn { display: block; text-decoration: none; background: white; border: 1px solid #ddd; padding: 10px 15px; border-radius: 6px; color: #555; font-size: 0.9rem; transition: all 0.2s; }
+        .link-btn:hover { border-color: var(--primary); color: var(--primary); background: #f0f7ff; }
+        .link-region { font-size: 0.75rem; color: #999; text-transform: uppercase; display: block; margin-bottom: 3px; }
+
+        /* Estados de Loading/Erro */
+        .msg-box { text-align: center; padding: 30px; color: #666; background: white; border-radius: 8px; border: 1px dashed #ccc; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>💧 Monitor de Águas Brasil</h1>
+        <p class="subtitle">Consulte o nível dos reservatórios que abastecem seu município. Dados integrados do SIN (Nacional) e SAR (Nordeste).</p>
+    </header>
+
+    <div class="search-box">
+        <input type="text" id="cityInput" placeholder="Digite o município (Ex: Curitiba, Campina Grande, Sobradinho...)" onkeydown="if(event.key==='Enter') searchAllSystems()">
+        <button onclick="searchAllSystems()" id="btnSearch">Buscar</button>
+    </div>
+
+    <div id="results"></div>
+
+    <div class="useful-links">
+        <h3>🔍 Monitoramento Específico por Estado</h3>
+        <p style="font-size:0.9rem; color:#666; margin-bottom:15px">Se sua cidade é abastecida por poços ou sistemas locais menores não listados acima, consulte diretamente a companhia estadual:</p>
+        
+        <div class="links-grid">
+            <a href="https://mananciais.sabesp.com.br/Situacao" target="_blank" class="link-btn">
+                <span class="link-region">São Paulo</span>
+                SABESP (Cantareira e Mananciais)
+            </a>
+            <a href="https://www.copasa.com.br/wps/portal/internet/abastecimento/nivel-dos-reservatorios" target="_blank" class="link-btn">
+                <span class="link-region">Minas Gerais</span>
+                COPASA Transparente
+            </a>
+            <a href="http://www.hidro.ce.gov.br/" target="_blank" class="link-btn">
+                <span class="link-region">Ceará</span>
+                Portal Hidrológico (CAGECE/COGERH)
+            </a>
+            <a href="https://www.adasa.df.gov.br/monitoramento/niveis-de-reservatorios" target="_blank" class="link-btn">
+                <span class="link-region">Distrito Federal</span>
+                ADASA (Descoberto e Sta. Maria)
+            </a>
+            <a href="https://site.sanepar.com.br/" target="_blank" class="link-btn">
+                <span class="link-region">Paraná</span>
+                SANEPAR (Nível Barragens)
+            </a>
+            <a href="https://www.apac.pe.gov.br/" target="_blank" class="link-btn">
+                <span class="link-region">Pernambuco</span>
+                APAC (Monitoramento)
+            </a>
+            <a href="http://www.aesa.pb.gov.br/" target="_blank" class="link-btn">
+                <span class="link-region">Paraíba</span>
+                AESA (Açudes)
+            </a>
+            <a href="https://www.embasa.ba.gov.br/" target="_blank" class="link-btn">
+                <span class="link-region">Bahia</span>
+                EMBASA / INEMA
+            </a>
+        </div>
+    </div>
+
+    <script>
+        const LAYERS = [
+            { id: 0, name: "SIN (Nacional)", badgeClass: "badge-sin", url: "https://www.snirh.gov.br/arcgis/rest/services/IG/SAR/FeatureServer/0/query" },
+            { id: 1, name: "Nordeste", badgeClass: "badge-nordeste", url: "https://www.snirh.gov.br/arcgis/rest/services/IG/SAR/FeatureServer/1/query" }
+        ];
+
+        async function searchAllSystems() {
+            const city = document.getElementById('cityInput').value.trim().toUpperCase();
+            const resultsDiv = document.getElementById('results');
+            const btn = document.getElementById('btnSearch');
+
+            if (!city) return alert("Por favor, digite o nome de uma cidade.");
+
+            btn.disabled = true;
+            btn.innerText = "Pesquisando...";
+            resultsDiv.innerHTML = "<div class='msg-box'>Consultando bases de dados da ANA...</div>";
+
+            try {
+                // Executa buscas em paralelo
+                const searchPromises = LAYERS.map(layer => {
+                    const params = new URLSearchParams({
+                        f: 'json',
+                        where: `upper(SAR_NM_MUNICIPIO) LIKE '%${city}%'`,
+                        outFields: 'SAR_NM_RESERVATORIO,SAR_QT_CAPACIDADE,SAR_PC_VOLUME,SAR_DT_ULTIMA_MEDICAO,SAR_NM_MUNICIPIO',
+                        returnGeometry: 'false'
+                    });
+                    
+                    // Fetch com timeout manual para não travar se uma API cair
+                    return Promise.race([
+                        fetch(`${layer.url}?${params}`).then(res => res.json().then(data => ({ layer, data }))),
+                        new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), 8000))
+                    ]).catch(err => ({ layer, error: err }));
+                });
+
+                const results = await Promise.all(searchPromises);
+                
+                let allFeatures = [];
+                let errorLayers = [];
+
+                results.forEach(res => {
+                    if (res.error) {
+                        errorLayers.push(res.layer.name);
+                    } else if (res.data.features) {
+                        const feats = res.data.features.map(f => ({ ...f, sourceLayer: res.layer }));
+                        allFeatures = allFeatures.concat(feats);
+                    }
+                });
+
+                renderResults(allFeatures, city, errorLayers);
+
+            } catch (error) {
+                console.error(error);
+                resultsDiv.innerHTML = `<div class="msg-box" style="color:#dc3545">Erro de conexão. Verifique sua internet.</div>`;
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Buscar";
+            }
+        }
+
+        function renderResults(features, citySearch, errorLayers) {
+            const container = document.getElementById('results');
+            container.innerHTML = "";
+
+            // Avisa se alguma camada falhou
+            if (errorLayers.length > 0) {
+                container.innerHTML += `<div style="background:#fff3cd; color:#856404; padding:10px; border-radius:6px; margin-bottom:15px; font-size:0.9rem; text-align:center">⚠️ Atenção: Não foi possível acessar dados de: ${errorLayers.join(", ")}.</div>`;
+            }
+
+            if (features.length === 0) {
+                container.innerHTML += `
+                    <div class="msg-box">
+                        <p>Nenhum reservatório federal encontrado para "<strong>${citySearch}</strong>".</p>
+                        <p style="font-size: 0.9em; margin-top:10px">Isso é comum se sua cidade usa poços artesianos, rios locais sem barragem ou sistemas estaduais não integrados à ANA.</p>
+                        <p style="font-size: 0.9em">👇 <strong>Tente os links dos estados abaixo.</strong></p>
+                    </div>`;
+                return;
+            }
+
+            // Remove duplicatas e ordena por volume (críticos primeiro)
+            const unique = features.filter((v,i,a)=>a.findIndex(t=>(t.attributes.SAR_NM_RESERVATORIO === v.attributes.SAR_NM_RESERVATORIO))===i);
+            unique.sort((a, b) => (a.attributes.SAR_PC_VOLUME || 100) - (b.attributes.SAR_PC_VOLUME || 100));
+
+            unique.forEach(feat => {
+                const attr = feat.attributes;
+                const layer = feat.sourceLayer;
+                
+                const nome = attr.SAR_NM_RESERVATORIO || "Reservatório Sem Nome";
+                let volume = attr.SAR_PC_VOLUME;
+                if (volume === null || volume < 0) volume = 0; // Fix para dados sujos
+                
+                const capacidade = attr.SAR_QT_CAPACIDADE ? attr.SAR_QT_CAPACIDADE.toLocaleString('pt-BR', {maximumFractionDigits: 0}) : '--';
+                const dataMedicao = attr.SAR_DT_ULTIMA_MEDICAO ? new Date(attr.SAR_DT_ULTIMA_MEDICAO).toLocaleDateString('pt-BR') : '--/--/----';
+
+                // Lógica de Cores
+                let statusClass = 'status-good';
+                if (volume < 20) statusClass = 'status-critical';
+                else if (volume < 40) statusClass = 'status-alert';
+                else if (volume < 70) statusClass = 'status-warning';
+
+                const html = `
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>${nome}</h3>
+                            <span class="system-badge ${layer.badgeClass}">${layer.name}</span>
+                        </div>
+                        
+                        <div class="stat-grid">
+                            <div class="stat-item">
+                                <small>Volume Atual</small>
+                                <strong style="color:${getColorCode(statusClass)}">${volume.toFixed(2)}%</strong>
+                            </div>
+                            <div class="stat-item">
+                                <small>Capacidade Total</small>
+                                <strong>${capacidade} hm³</strong>
+                            </div>
+                        </div>
+
+                        <div class="progress-wrapper">
+                            <div class="progress-bar">
+                                <div class="progress-fill ${statusClass}" style="width: ${Math.max(volume, 5)}%">${volume.toFixed(1)}%</div>
+                            </div>
+                        </div>
+
+                        <div class="card-footer">
+                            <span>📍 ${attr.SAR_NM_MUNICIPIO}</span>
+                            <span>📅 ${dataMedicao}</span>
+                        </div>
+                    </div>
+                `;
+                container.innerHTML += html;
+            });
+        }
+
+        function getColorCode(cls) {
+            if (cls === 'status-critical') return '#dc3545';
+            if (cls === 'status-alert') return '#fd7e14';
+            if (cls === 'status-warning') return '#d39e00';
+            return '#28a745';
+        }
+    </script>
+</body>
+</html>
